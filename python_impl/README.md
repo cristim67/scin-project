@@ -1,22 +1,22 @@
-# Implementări Python — PSO
+# Python implementations — PSO
 
-## Cerințe
+## Requirements
 
 ```bash
 pip install -r ../requirements.txt
 ```
 
-## Rulare manuală
+## Manual runs
 
 ```bash
 python3 pso_canonical.py --function rastrigin --dim 10 --swarm 40 --iter 200 --seed 1
 python3 pso_inertia.py --function ackley --dim 15 --swarm 60 --iter 300 --seed 1
 ```
 
-Ieșirea este un rând CSV (fără antet) pentru integrare în `experiments/run_benchmark.py`.
+Output is one CSV row (no header) for integration with `experiments/run_benchmark.py`.
 
-## Fișiere
+## Files
 
-- `benchmarks.py` — funcții obiectiv (Sphere, Rastrigin, Ackley) și domenii de căutare.
-- `pso_canonical.py` — PSO cu parametri fixi (inerție și coeficienți cognitiv/social stabiliți în literatură).
-- `pso_inertia.py` — aceeași dinamică, cu inerție liniar descrescătoare în timpul iterațiilor.
+- `benchmarks.py` — objective functions (Sphere, Rastrigin, Ackley) and search domains.
+- `pso_canonical.py` — PSO with fixed parameters (inertia and cognitive/social coefficients from the literature).
+- `pso_inertia.py` — same dynamics, with linearly decreasing inertia over iterations.

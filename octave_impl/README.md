@@ -1,16 +1,16 @@
-# Implementări GNU Octave — PSO
+# GNU Octave implementations — PSO
 
-## Cerință
+## Requirement
 
-GNU Octave 6+ (`octave-cli` sau `octave` în `PATH`).
+GNU Octave 6+ (`octave-cli` or `octave` on your `PATH`).
 
-## Fișiere
+## Files
 
-- `eval_obj.m`, `bounds_for.m` — funcții obiectiv și domenii.
-- `pso_canonical.m`, `pso_inertia.m` — doi algoritmi PSO echivalenți cu variantele Python.
-- `run_once.m` — intrare CLI pentru benchmark (apelat din `experiments/run_benchmark.py`).
+- `eval_obj.m`, `bounds_for.m` — objective functions and domains.
+- `pso_canonical.m`, `pso_inertia.m` — two PSO algorithms equivalent to the Python variants.
+- `run_once.m` — CLI entry point for the benchmark (called from `experiments/run_benchmark.py`).
 
-## Test manual
+## Manual test
 
 ```bash
 cd ..

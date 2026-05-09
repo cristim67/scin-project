@@ -7,7 +7,6 @@ import sys
 import time
 
 import numpy as np
-
 from benchmarks import FUNCS, bounds_for, random_particles
 
 
