@@ -1,0 +1,431 @@
+\documentclass[conference,11pt]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+
+% Titlul listei bibliografice (IEEEtran folosește \refname în interiorul thebibliography).
+\renewcommand{\refname}{Bibliografie și Webografie}
+
+\definecolor{codegreen}{rgb}{0,0.6,0}
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codepurple}{rgb}{0.58,0,0.82}
+\definecolor{backcolour}{rgb}{0.95,0.95,0.92}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{backcolour},
+    commentstyle=\color{codegreen},
+    keywordstyle=\color{magenta},
+    numberstyle=\tiny\color{codegray},
+    stringstyle=\color{codepurple},
+    basicstyle=\ttfamily\footnotesize,
+    breakatwhitespace=false,
+    breaklines=true,
+    captionpos=b,
+    keepspaces=true,
+    numbers=left,
+    numbersep=5pt,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=2
+}
+\lstset{style=mystyle}
+
+\begin{document}
+
+\title{Modelarea și simularea optimizării prin roi de particule (PSO) în Python și GNU Octave pentru aplicații în optimizarea numerică multimodală}
+
+\author{\IEEEauthorblockN{Cristi Miloiu, Inginer}
+\IEEEauthorblockA{\textit{Facultatea de Electronică, Telecomunicații și Tehnologia Informației} \\
+\textit{Universitatea Politehnica din București}\\
+București, România \\
+cristi.miloiu@stud.etti.upb.ro}
+\and
+\IEEEauthorblockN{Radu Dogaru, Profesor Doctor Inginer}
+\IEEEauthorblockA{\textit{Facultatea de Electronică, Telecomunicații și Tehnologia Informației} \\
+\textit{Universitatea Politehnica din București}\\
+Bucharest, Romania \\
+radu.dogaru@upb.ro}
+}
+
+\maketitle
+
+\begin{abstract}
+Lucrarea urmărește fluxul complet de dezvoltare și evaluare experimentală pentru o meta-euristică de inspirație naturală---Particle Swarm Optimization (PSO)---aplicată minimizării funcțiilor benchmark multimodale (Rastrigin, Ackley). Accentul este pus pe regimuri \textit{high-dimensional}: dimensiuni ale spațiului de căutare până la $D=100$, unde numărul exponențial de minime locale (în special pentru Rastrigin) face problema semnificativ mai severă decât în testele mici de laborator. Sunt implementate și comparate patru variante: PSO canonic cu parametri fixi și PSO cu inerție descrescătoare, fiecare în Python (NumPy) și în GNU Octave. Experimentele măsoară timpul de execuție și calitatea soluției pentru $D \in \{30,60,100\}$, mai multe dimensiuni de roi $N$, și semințe ale generatorului aleator. Rezultatele indică un avantaj clar al Python/NumPy în timpul de rulare pe platforma de test, în timp ce calitatea optimului depinde de funcția obiectiv, de \textit{blestemul dimensionalității} și de parametrii stocastici. Un studiu auxiliar variază $N$ la $D=60$. Codul sursă și fișierele de date brute sunt incluse ca anexe reproducibile.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Particle Swarm Optimization, optimizare inspirată din natură, Python, NumPy, GNU Octave, benchmark Rastrigin, optimizare high-dimensional, simulare numerică, meta-euristici
+\end{IEEEkeywords}
+
+\section{Introducere}
+
+Optimizarea neliniară fără restricții în spații de dimensiune mare apare în calibrarea modelelor fizice, în selecția hyperparametrilor pentru învățarea automată și în ingineria sistemelor complexe. Odată cu creșterea lui $D$, volumul cubului de căutare crește exponențial dacă marginile fixe rămân neschimbate, iar pentru funcții precum Rastrigin numărul minimelor locale probabile explodează---motivație pentru a raporta explicit rezultate nu doar la $D$ mic, ci și la zeci sau peste o sută de dimensiuni. Atunci când derivata nu este disponibilă sau funcția este \emph{zgomotoasă}, optimizarea exactă devine prohibitivă; în astfel de scenarii, meta-euristicile inspirate din natură---algoritmi genetici, optimizare bazată pe colonii de furnici, roiuri de particule---oferă compromisuri utile între costul per iterație și capacitatea de a explora peisaje multimodale \cite{kennedy1995,shi1998,simon2013}.
+
+\subsection{Context tehnologic}
+Mediile interpretate cu biblioteci numerice mature (Python/NumPy) au redus dramatic timpul de la idee la prototip. În paralel, mediile tip MATLAB/Octave rămân omniprezente în învățământul de inginerie pentru expressivitatea sintaxei matrice-vector și pentru interoperabilitatea cu instrumente didactice consacrate. În lucrarea de față comparăm explicit două astfel de medii pentru \textit{aceeași} regulă matematică de actualizare PSO, astfel încât diferențele de performanță să reflecte în principal stilul de implementare și stratul software, nu diferențe de model.
+
+\subsection{Obiectivele lucrării}
+\begin{enumerate}
+    \item Formularea clară a două variante PSO (inerție fixă și inerție variabilă) și implementarea lor paralelă în Python și GNU Octave.
+    \item Proiectarea unui protocol experimental unitar: aceleași funcții obiectiv, aceleași dimensiuni $D$, aceeași dimensiune a roiului $N$, același număr de iterații și aceleași semințe pentru generatorii pseudo-aleatori.
+    \item Raportarea cantitativă a timpului de execuție și a calității numerice (fitness), inclusiv un sweep auxiliar asupra lui $N$.
+\end{enumerate}
+
+\textbf{Contribuții.} Cod sursă reproducibil (\texttt{python\_impl/}, \texttt{octave\_impl/}), scripturi de orchestrare (\texttt{experiments/}), fișiere CSV cu rezultate brute, figuri generate automat și anexe cu fragmente de implementare în spiritul unei lucrări de laborator complete.
+
+\subsection{Abordări conexe}
+Dincolo de PSO, algoritmii genetici (GA) modelează selecția și recombinarea \cite{simon2013}; CMA-ES și alte metode bazate pe distribuții adaptează explicit geometria spațiului de căutare. PSO propune o regulă de actualizare compactă, fără operatori de încrucișare expliciți, ceea ce îl face potrivit pentru cursuri de modelare și simulare: nucleul numeric încape pe o pagină și poate fi instrumentat ușor pentru măsurători. Pentru probleme cu gradient disponibil, hibridele PSO---gradient sunt utilizate în practică; în această lucrare ne limităm la funcții black-box pentru a izola comportamentul meta-euristicii.
+
+\section{Fundamente teoretice — PSO}
+
+Într-o interpretare minimală, PSO menține o populație de particule $\mathbf{x}_i \in \mathbb{R}^D$ și viteze $\mathbf{v}_i$. Fiecare particulă memorează cel mai bun punct vizitat $\mathbf{p}_i$, iar roiul urmărește un minim global estimat $\mathbf{g}$:
+\begin{equation}
+\label{eq:pso}
+\mathbf{v}_i \leftarrow w \mathbf{v}_i + c_1 r_1 \odot (\mathbf{p}_i - \mathbf{x}_i) + c_2 r_2 \odot (\mathbf{g} - \mathbf{x}_i), \quad
+\mathbf{x}_i \leftarrow \mathbf{x}_i + \mathbf{v}_i .
+\end{equation}
+Vectorii $r_1,r_2$ sunt eșantionați uniform în $[0,1]^D$, $\odot$ este înmulțirea pe coordonate, iar $w,c_1,c_2$ modulează explorarea versus exploatarea.
+
+\textbf{Varianta canonică} folosește parametrii recomandați în literatură ($w=0.729$, $c_1=c_2=1.49445$), asociați stabilității empirice \cite{clerc2002}. \textbf{Varianta cu inerție variabilă} înlocuiește $w$ cu un program liniar descrescător între $w_{\max}$ și $w_{\min}$ \cite{shi1998}:
+\begin{equation}
+\label{eq:inertia}
+w(t) = w_{\max} - \frac{t}{T-1}(w_{\max}-w_{\min}), \quad t=0,\ldots,T-1 .
+\end{equation}
+În experimente: $w_{\max}=0.9$, $w_{\min}=0.4$, $c_1=c_2=1.49618$.
+
+\subsection{Funcții obiectiv}
+Funcțiile utilizate sunt \textit{Sphere} (test de corectitudine), \textit{Rastrigin} și \textit{Ackley} (multimodale). Pentru Rastrigin,
+\begin{equation}
+\label{eq:rastrigin}
+f_{\mathrm{Ras}}(\mathbf{x}) = 10D + \sum_{j=1}^{D}\left(x_j^2 - 10\cos(2\pi x_j)\right),
+\end{equation}
+cu $x_j \in [-5.12, 5.12]$. Pentru Ackley, forma uzuală (compactată pe două rânduri) este
+\begin{equation}
+\label{eq:ackley}
+\begin{aligned}
+f_{\mathrm{Ack}}(\mathbf{x}) &= -20\,\exp\!\Bigl(-0.2\sqrt{\tfrac{1}{D}\|\mathbf{x}\|^2}\Bigr) \\
+&\quad -\exp\!\Bigl(\tfrac{1}{D}\textstyle\sum_{j=1}^{D}\cos(2\pi x_j)\Bigr)+20+e ,
+\end{aligned}
+\end{equation}
+definită pe $[-32.768, 32.768]^D$. Valoarea optimă globală este $f^\star=0$ în origine pentru Rastrigin, Ackley și Sphere în forma uzuală din literatură.
+
+Complexitatea unei evaluări este $\mathcal{O}(D)$ pentru Rastrigin și Ackley; într-o iterație PSO se efectuează $N$ astfel de evaluări, deci costul unei iterații este $\mathcal{O}(ND)$, iar pentru $T$ iterații bugetul este $\mathcal{O}(NDT)$ evaluări ale funcției obiectiv---motivație pentru compararea timpilor reali de execuție între implementări.
+
+Rastrigin și Ackley sunt utilizate frecvent în literatura de optimizare și în suite de benchmark pentru compararea meta-euristicilor \cite{simon2013}. Valorile absolute ale lui $f$ depind de $D$ și de marginile domeniului; din acest motiv, în diagrame și tabele interpretăm mai ales \textit{tendințele} (creșterea lui $f$ cu $D$, ordinea relativă între variante la același buget) și nu un prag universal de ``performanță bună''.
+
+\section{Platforma computațională și implementare}
+
+\textbf{Python (NumPy).} Tablouri \texttt{ndarray}, operații vectorizate pe întreg roiul și generatorul pseudo-aleator PCG64 pentru reproducibilitate \cite{harris2020,numpydoc}. Nu folosim cadre black-box de optimizare (ex.\ SciPy \texttt{optimize}) pentru nucleul PSO---implementarea este proprie, astfel încât experimentele să reflecte strict ecuațiile~\eqref{eq:pso}--\eqref{eq:inertia}.
+
+\textbf{Versiuni software.} Experimentele au fost rulate cu Python~3 și NumPy din mediul indicat în \texttt{requirements.txt}, și GNU Octave din linia de comandă (\texttt{octave-cli}), pentru ca rezultatele să poată fi reproduse pe o stație echivalentă.
+
+\textbf{GNU Octave.} Sintaxă apropiată de MATLAB \cite{octave2024}; actualizarea pozițiilor și evaluarea fitness-ului folosesc bucle explicite pe particule. Aceasta este reprezentativă pentru scripturi didactice și permite contrast clar cu vectorizarea din NumPy.
+
+\textbf{Hardware.} Măsurătorile au fost efectuate pe stația autorului (macOS, CPU ARM64). Timpul include evaluările tuturor particulelor la fiecare iterație; în Python se folosește \texttt{time.perf\_counter}, în Octave \texttt{tic/toc}.
+
+\textbf{Acceleratoare.} Experimentele rulează pe CPU; delegarea evaluării paralele a fitness-ului către GPU sau sinteză pe FPGA ar putea reduce latența pentru $N$ foarte mare \cite{simon2013}, dar depășește scopul acestei lucrări și introduce dependențe suplimentare de orchestrare.
+
+\section{Design experimental și echitate comparativă}
+\label{sec:design}
+
+Înainte de a prezenta cifrele, este util să precizăm \textit{ce} comparăm și ce fel de concluzii sunt legitim de tras din experimentele simulate.
+
+\subsection{Buget fix și aceeași dinamică}
+Toate rulările folosesc același număr de iterații $T$, aceeași dimensiune a roiului $N$ pentru fiecare combinație din grilă și aceleași ecuații de actualizare~\eqref{eq:pso}--\eqref{eq:inertia}. Astfel, diferențele de fitness între implementări nu provin din ``mai mulți pași'' acordați unui limbaj, ci din dinamica numerică și din implementarea calculelor (vectorial versus bucle). Singura sursă de aleatorism este generatorul pseudo-aleator: pentru o pereche $(D,N,\mathrm{seed})$ fixată, semința este comună între Python și Octave, astfel încât inițializările să fie comparabile în spirit (cu mențiunea că rutinele native \texttt{rand} din Octave și \texttt{numpy.random} nu sunt identice bit cu bit).
+
+\subsection{Timp de execuție (wall-clock)}
+Timpul raportat în tabele include integral bucla PSO și toate evaluările lui $f$, de la startul măsurătorii până la obținerea celui mai bun fitness final. Nu separăm ``evaluări ale funcției pe secundă'' pentru că, în Python, vectorizarea grupează operații care în Octave apar ca bucle explicite pe coordonate și particule---raportarea separată ar duce la definiții diferite ale unei ``evaluări echivalente''. Timpul de perete reflectă astfel experiența practică a rulării aceluiași protocol experimental pe stația de lucru.
+
+\subsection{Interpretarea fitness-ului în dimensiuni mari}
+\label{sec:fitness-d}
+Fitness-ul raportat este cel mai bun scor găsit în roi după $T$ pași; nu reprezintă obligatoriu proximitate față de optimul global. În special pentru Rastrigin la $D$ mare, valori mari ale lui $f$ sunt compatibile cu un buget moderat de iterații și cu peisajul extrem de multimodal---rezultatul subliniază dificultatea problemei și nu ``eroarea'' unei implementări. Comparăm în primul rând implementările între ele în aceeași configurație $(D,N,T,\mathrm{seed})$.
+
+\section{Modelare și rezultate experimentale}
+
+\subsection{Protocol experimental}
+Experimentul principal folosește funcțiile multimodale Rastrigin~\eqref{eq:rastrigin} și Ackley~\eqref{eq:ackley}, dimensiuni \textbf{$D \in \{30,60,100\}$}, dimensiune a roiului $N \in \{20,40,80\}$, buget fix $T=200$ iterații și trei semințe $\{1,2,3\}$ pentru a tempera hazardul generatorului aleator. Pentru fiecare combinație (funcție, $D$, $N$, semință) au fost rulate \textit{toate} cele patru implementări; rezultatele brute sunt în \texttt{benchmark\_results.csv}.
+
+\paragraph{Regulă de agregare.}
+\label{sec:agg}
+Pentru fiecare funcție și fiecare pereche $(D,\mathrm{implementare})$ raportăm medii aritmetice peste $R=9$ combinații $(N,\mathrm{seed})$ cu $N\in\{20,40,80\}$ și semințe $\{1,2,3\}$. Aceeași agregare se aplică atât celui mai bun fitness după $T$ iterații, cât și timpului total---de aceea tabelele de fitness și de timp pentru aceeași funcție sunt comparabile direct pe linii (aceleași rulări agregate).
+
+În continuare, pentru Rastrigin prezentăm întâi tendința vizuală față de $D$, apoi valorile numerice care intră în grafice.
+
+\subsection{Tendențe vizuale (funcția Rastrigin)}
+Fig.~\ref{fig:time} rezumă timpul mediu de execuție (în secunde, după aceeași mediere ca în tabelele numerice de mai jos): Python/NumPy rămâne mai rapid decât Octave pe stația de test, iar durata crește cu $D$, fiindcă fiecare iterație implică mai multe operații pe coordonate și evaluări ale lui $f_{\mathrm{Ras}}$.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{../img/time_vs_dim_rastrigin.png}
+  \caption{Timp mediu de execuție în funcție de $D$ pentru minimizarea lui $f_{\mathrm{Ras}}$ (medii peste $N$ și semințe; vezi și Tab.~\ref{tab:time}).}
+  \label{fig:time}
+\end{figure}
+
+Fig.~\ref{fig:fit} arată același experiment din perspectiva calității soluției: fitness-ul mediu (scală logaritmică) nu admite un ``învingător universal'' între variantele canonice și cele cu inerție variabilă---comportament obișnuit pentru meta-euristici stocastice pe peisaje multimodale.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\linewidth]{../img/fitness_vs_dim_rastrigin.png}
+  \caption{Cel mai bun fitness mediu după $T$ iterații, în funcție de $D$, pentru Rastrigin (mai mic este mai bun; vezi Tab.~\ref{tab:fit}).}
+  \label{fig:fit}
+\end{figure}
+
+\subsection{Valorile numerice pentru Rastrigin}
+Tabelele~\ref{tab:fit} și~\ref{tab:time} nu sunt ``setări'', ci \textit{rezultate}: fiecare celulă este media din regulă de la paragraful~\ref{sec:agg}. Pe același rând și aceeași coloană $D$, cele două tabele descriu \emph{aceleași} rulări---comparăm calitatea soluției și costul temporal ale aceluiași experiment. Pentru interpretarea valorilor mari la $D=100$, vezi Secțiunea~\ref{sec:fitness-d}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Cel mai bun fitness mediu minimizând $f_{\mathrm{Ras}}$ (după agregare pe $N\in\{20,40,80\}$ și semințe $\{1,2,3\}$).}
+  \label{tab:fit}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Implementare} & \textbf{$D=30$} & \textbf{$D=60$} & \textbf{$D=100$} \\
+    \midrule
+    Python canonic & 151.0 & 412.0 & 900.9 \\
+    Python inerție & 150.6 & 465.6 & 936.7 \\
+    Octave canonic & 127.1 & 445.7 & 910.9 \\
+    Octave inerție & 149.9 & 437.3 & 980.0 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering
+  \caption{Timp mediu de execuție (s) pentru experimentele din Tab.~\ref{tab:fit}---aceeași mediere, aceleași rulări.}
+  \label{tab:time}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Implementare} & \textbf{$D=30$} & \textbf{$D=60$} & \textbf{$D=100$} \\
+    \midrule
+    Python canonic & 0.049 & 0.059 & 0.072 \\
+    Python inerție & 0.058 & 0.061 & 0.072 \\
+    Octave canonic & 0.117 & 0.125 & 0.132 \\
+    Octave inerție & 0.131 & 0.129 & 0.134 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Scenariu de referință}
+\label{sec:ref}
+Pentru Rastrigin cu $D=60$, $N=80$, timpii medii pe semințe $\{1,2,3\}$ au fost: Python canonic $0.1013\,\mathrm{s}$, Python inerție $0.1163\,\mathrm{s}$, Octave canonic $0.2115\,\mathrm{s}$, Octave inerție $0.2162\,\mathrm{s}$.
+
+\subsection{Sweep pe dimensiunea roiului}
+Un experiment suplimentar (\texttt{sweep\_swarm.py}) variază $N \in \{20,40,\ldots,120\}$ pentru \textbf{$D=60$}, semință $42$, rezultate în \texttt{annex\_swarm\_sweep.csv}. În rularea raportată aici, cel mai bun fitness din grilă a fost obținut pentru \textit{inertia\_python} cu $N=100$ ($f \approx 231$). Creșterea lui $N$ îmbunătățește adesea fitness-ul la același $T$, dar costul per iterație crește liniar cu numărul de particule.
+
+\subsection{Observații pe Ackley}
+Ackley folosește același protocol și aceeași regulă de agregare ca la Rastrigin (paragraful~\ref{sec:agg}); diferă doar funcția obiectiv. La $D$ mic, valorile medii rămân moderate (sub ordinul $10^1$); la $D\in\{60,100\}$, creșterea reflectă același buget $T$ relativ restrâns față de complexitate---comparăm în primul rând implementările între ele.
+
+\subsection{Fitness mediu — Ackley}
+Tabelul~\ref{tab:ack} urmează aceeași convenție ca Tab.~\ref{tab:fit}; coloanele acoperă toate dimensiunile $D$ din grilă.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Cel mai bun fitness mediu pentru Ackley (agregare identică cu Tab.~\ref{tab:fit}).}
+  \label{tab:ack}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Implementare} & \textbf{$D=30$} & \textbf{$D=60$} & \textbf{$D=100$} \\
+    \midrule
+    Python canonic & 4.4 & 15.2 & 19.4 \\
+    Python inerție & 6.5 & 16.6 & 19.2 \\
+    Octave canonic & 5.7 & 15.0 & 19.6 \\
+    Octave inerție & 8.0 & 16.9 & 19.3 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Limitări ale raportării prin medii}
+Fie $f^{\mathrm{best}}_{r}$ cel mai bun fitness la finalul rulării $r$. Media $\bar{f}=\frac{1}{R}\sum_{r=1}^{R} f^{\mathrm{best}}_{r}$ din tabele este simplă și comparabilă între implementări, dar nu rezumă întreaga distribuție (cuantile, deviație standard) într-un studiu la scară largă.
+
+\subsection{Discuție și limitări}
+Meta-euristicile nu garantează optimalitate globală; repetarea pe semințe reduce varianța estimării, dar nu elimină dispersia între rulări independente---în raport am raportat medii pentru claritate, însă într-o analiză inginerească completă s-ar raporta și interval de încredere sau cuantile.
+
+Bugetul fix $T=200$ este relativ modest pentru $D=100$ pe Rastrigin; creșterea lui $T$ sau adaptarea dinamică a lui $w$, $c_1$, $c_2$ ar putea îmbunătăți fitness-ul, dar introduce parametri suplimentari de comparat între implementări.
+
+În orchestrarea Octave din Python, costul de pornire a procesului pentru fiecare invocare poate contamina ușor timpii totali față de un singur lung proces Octave; în schimb, protocolul izolează comparabil timpul unei rulări independente.
+
+\subsection{Observații comparative Rastrigin versus Ackley}
+\label{sec:rasvack}
+Rastrigin introduce periodicitate puternică pe fiecare coordonată, ceea ce poate favoriza exploatarea locală după ce particulele ajung într-o vale; Ackley combină un termen de tip ``atenție'' pe norma lui $\mathbf{x}$ cu un termen oscilatoriu mediat pe dimensiuni, producând un relief diferit față de Rastrigin la același $D$. Din această cauză, clasamentul relativ între variantele canonice și cele cu inerție variabilă nu este obligatoriu același pe cele două funcții---exact motivul pentru care protocolul nostru raportează ambele familii de rezultate și nu extrage concluzii numai dintr-un singur benchmark.
+
+\subsection{Rol didactic al mediilor Python și Octave}
+Dublarea implementării în Python și Octave urmărește și un obiectiv pedagogic: studentul poate urmări aceeași logică matematică în mediul ``rapid'' (NumPy) și în mediul frecvent utilizat în laboratoarele de tip MATLAB. În practică, prototipul NumPy este convenabil pentru experimente repetate și pentru integrarea ulterioară în lanțuri de procesare (scripturi, notebook-uri), în timp ce Octave facilitează compararea cu materiale didactice existente și cu cod MATLAB compatibil.
+
+\section{Concluzii}
+
+\begin{itemize}
+  \item Au fost modelate și simulate două variante PSO în Python/NumPy și GNU Octave, cu protocol experimental comun și artefacte reproducibile (CSV, figuri, cod).
+  \item Python/NumPy oferă cel mai mic timp mediu de execuție în benchmark-ul raportat; Octave rămâne relevant pentru prototipare și compatibilitate MATLAB, însă cu cost computational mai mare pentru implementarea bazată pe bucle.
+  \item La $D$ până la $100$, fitness-urile la Rastrigin reflectă dificultatea pronunțată a optimizării globale la buget fix; calitatea soluției depinde de funcție, dimensiune și hazardul stocastic; sweep-ul pe $N$ la $D=60$ ilustrează compromisul precizie---timp.
+\end{itemize}
+
+\section{Direcții viitoare}
+
+\begin{itemize}
+    \item Integrarea evaluării paralele a fitness-ului pe GPU sau folosirea batch-uri SIMD pentru probleme cu $N$ foarte mare.
+    \item Topologii de vecinătate (roiuri locale) și versiuni constrânse pentru probleme inginerești reale (optimizare în simplu cu penalizări).
+    \item Compararea cu alte meta-euristici din aceeași clasă (ACO, GA) în același cadru experimental.
+\end{itemize}
+
+\begin{thebibliography}{00}
+
+\bibitem{kennedy1995}
+J. Kennedy and R. Eberhart, ``Particle swarm optimization,'' in \textit{Proc. ICNN}, vol. 4, 1995, pp. 1942--1948.
+
+\bibitem{shi1998}
+Y. Shi and R. Eberhart, ``A modified particle swarm optimizer,'' in \textit{Proc. IEEE ICEC}, 1998, pp. 69--73.
+
+\bibitem{clerc2002}
+M. Clerc and J. Kennedy, ``The particle swarm---explosion, stability, and convergence in a multidimensional complex space,'' \textit{IEEE Trans. Evol. Comput.}, vol. 6, no. 1, pp. 58--73, 2002.
+
+\bibitem{harris2020}
+C. R. Harris et al., ``Array programming with NumPy,'' \textit{Nature}, vol. 585, pp. 357--362, 2020.
+
+\bibitem{octave2024}
+J. W. Eaton et al., \textit{GNU Octave}: High-Level Interactive Language for Numerical Computations. [Online]. Available: \url{https://octave.org/doc/}
+
+\bibitem{simon2013}
+D. Simon, \textit{Evolutionary Optimization Algorithms}. Hoboken, NJ, USA: Wiley, 2013.
+
+\bibitem{numpydoc}
+NumPy Community, ``NumPy documentation,'' 2025. [Online]. Available: \url{https://numpy.org/doc/}
+
+\end{thebibliography}
+
+\clearpage
+\appendices
+% Font mai mic pentru cod în două coloane (evită depășiri orizontale).
+\lstset{basicstyle=\ttfamily\scriptsize}
+
+\section{Implementare în Python --- nucleul \texttt{run\_pso} (varianta canonică)}
+\label{app:py}
+Fragment din \texttt{pso\_canonical.py}: inițializare vectorizată a roiului, bucla principală și actualizarea lui \texttt{pbest}/\texttt{gbest}.
+
+\begin{lstlisting}[language=Python]
+def run_pso(func_name, dim, n_particles, max_iter, seed,
+            w=0.729, c1=1.49445, c2=1.49445):
+    rng = np.random.default_rng(seed)
+    f = FUNCS[func_name]
+    lo, hi = bounds_for(func_name)
+    x = random_particles(rng, dim, lo, hi, n_particles)
+    v = rng.uniform(-(hi - lo), hi - lo, size=x.shape)
+    fitness = np.array([f(x[i]) for i in range(n_particles)])
+    pbest = x.copy()
+    pbest_val = fitness.copy()
+    g_idx = int(np.argmin(pbest_val))
+    gbest = pbest[g_idx].copy()
+    gbest_val = float(pbest_val[g_idx])
+    history = [gbest_val]
+    for _ in range(max_iter):
+        r1 = rng.random((n_particles, dim))
+        r2 = rng.random((n_particles, dim))
+        v = w * v + c1 * r1 * (pbest - x) + c2 * r2 * (gbest - x)
+        x = x + v
+        x = np.clip(x, lo, hi)
+        fitness = np.array([f(x[i]) for i in range(n_particles)])
+        improved = fitness < pbest_val
+        pbest[improved] = x[improved]
+        pbest_val[improved] = fitness[improved]
+        gi = int(np.argmin(pbest_val))
+        if pbest_val[gi] < gbest_val:
+            gbest_val = float(pbest_val[gi])
+            gbest = pbest[gi].copy()
+        history.append(gbest_val)
+    return gbest_val, gbest, history
+\end{lstlisting}
+
+\section{Implementare în GNU Octave --- funcția \texttt{pso\_canonical}}
+\label{app:oct}
+Nucleul echivalent în Octave (bucle pe particule). Funcțiile \texttt{eval\_obj} și \texttt{bounds\_for} se află în fișiere separate.
+
+\begin{lstlisting}[language=Matlab]
+function [best_f, best_x, hist] = ...
+    pso_canonical(dim, n_particles, max_iter, seed, func_name)
+  rng(seed);
+  [lo, hi] = bounds_for(func_name);
+  w = 0.729; c1 = 1.49445; c2 = 1.49445;
+  x = lo + (hi - lo) * rand(n_particles, dim);
+  v = (rand(n_particles, dim) * 2 - 1) .* (hi - lo);
+  fitness = zeros(n_particles, 1);
+  for i = 1:n_particles
+    fitness(i) = eval_obj(func_name, x(i, :));
+  endfor
+  pbest = x; pbest_val = fitness;
+  [gbest_val, g_idx] = min(pbest_val);
+  gbest = x(g_idx, :);
+  hist = zeros(max_iter + 1, 1); hist(1) = gbest_val;
+  for it = 1:max_iter
+    r1 = rand(n_particles, dim);
+    r2 = rand(n_particles, dim);
+    v = w * v + c1 * r1 .* (pbest - x) + c2 * r2 .* (gbest - x);
+    x = x + v;
+    x = max(min(x, hi), lo);
+    for i = 1:n_particles
+      fitness(i) = eval_obj(func_name, x(i, :));
+    endfor
+    improved = fitness < pbest_val;
+    pbest(improved, :) = x(improved, :);
+    pbest_val(improved) = fitness(improved);
+    [mn, gi] = min(pbest_val);
+    if mn < gbest_val
+      gbest_val = mn;
+      gbest = pbest(gi, :);
+    endif
+    hist(it + 1) = gbest_val;
+  endfor
+  best_f = gbest_val;
+  best_x = gbest;
+endfunction
+\end{lstlisting}
+
+\section{Anexă --- pseudocod general al buclei PSO}
+\label{app:pseudo}
+{\footnotesize
+\begin{verbatim}
+Intrare: D, N, T, f, limite [lo,hi],
+         parametri w sau (w_max,w_min)
+Inițializare x[i], v[i]; evaluare f
+pbest <- x; gbest <- argmin f(pbest)
+Pentru t = 1 .. T:
+   actualizeaza w
+   pentru fiecare i:
+       r1, r2 uniform in [0,1]^D
+       v[i] <- w*v[i]+c1*r1*(pbest[i]-x[i])
+             +c2*r2*(gbest-x[i])
+       x[i] <- clip(x[i]+v[i], lo, hi)
+       actualizeaza pbest[i], gbest
+Intoarce gbest, f(gbest)
+\end{verbatim}
+}
+
+\section{Definiții Python pentru funcțiile benchmark (\texttt{benchmarks.py})}
+\label{app:bench}
+Fragmentele următoare sunt identice semantic cu fișierul sursă din arhivă; sunt incluse pentru corelație directă între articol și instrumentele software depuse.
+
+\begin{lstlisting}[language=Python]
+def sphere(x: np.ndarray) -> float:
+    return float(np.sum(x * x))
+
+def rastrigin(x: np.ndarray) -> float:
+    A = 10.0
+    n = x.shape[0]
+    return float(A * n + np.sum(x * x - A * np.cos(2 * np.pi * x)))
+
+def ackley(x: np.ndarray) -> float:
+    a, b, c = 20.0, 0.2, 2 * np.pi
+    n = float(x.shape[0])
+    s1 = np.sum(x * x)
+    s2 = np.sum(np.cos(c * x))
+    return float(-a * np.exp(-b * np.sqrt(s1 / n))
+                 - np.exp(s2 / n) + a + np.e)
+\end{lstlisting}
+\end{document}
